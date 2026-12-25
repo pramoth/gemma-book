@@ -754,8 +754,66 @@
     chapters.forEach((sec) => observer.observe(sec));
   }
 
+  // =========================================================================
+  // 4. LIGHTWEIGHT SYNTAX HIGHLIGHTER (PYTHON + GEMMA CHAT TEMPLATE)
+  // =========================================================================
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  function highlightPython(src) {
+    const re = /(#[^\n]*)|((?:[fbr]|fr|rf)?(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'))|\b(import|from|def|return|while|if|elif|else|for|in|break|continue|and|or|not|as|with|class|pass|True|False|None)\b|\b(\d+(?:_\d+)*(?:\.\d+)?)\b|([A-Za-z_]\w*)(?=\s*\()/g;
+    let out = "";
+    let last = 0;
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      if (m.index > last) out += escapeHtml(src.slice(last, m.index));
+      const text = escapeHtml(m[0]);
+      if (m[1]) out += `<span class="tok-com">${text}</span>`;
+      else if (m[2]) out += `<span class="tok-str">${text}</span>`;
+      else if (m[3]) out += `<span class="tok-kw">${text}</span>`;
+      else if (m[4]) out += `<span class="tok-num">${text}</span>`;
+      else if (m[5]) out += `<span class="tok-fn">${text}</span>`;
+      last = re.lastIndex;
+    }
+    if (last < src.length) out += escapeHtml(src.slice(last));
+    return out;
+  }
+
+  function highlightTemplate(src) {
+    const re = /(<\|[a-z_]+\|?>|<[a-z_]+\|>)|(\b(?:system|user|model|thought)\b)|(\*\*[^*]+\*\*)/g;
+    let out = "";
+    let last = 0;
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      if (m.index > last) out += escapeHtml(src.slice(last, m.index));
+      const text = escapeHtml(m[0]);
+      if (m[1]) out += `<span class="tok-ctrl">${text}</span>`;
+      else if (m[2]) out += `<span class="tok-role">${text}</span>`;
+      else if (m[3]) out += `<span class="tok-str">${text}</span>`;
+      last = re.lastIndex;
+    }
+    if (last < src.length) out += escapeHtml(src.slice(last));
+    return out;
+  }
+
+  function initSyntaxHighlight() {
+    document.querySelectorAll("pre > code").forEach((el) => {
+      const raw = el.textContent || "";
+      if (raw.includes("<|turn>")) {
+        el.innerHTML = highlightTemplate(raw);
+      } else {
+        el.innerHTML = highlightPython(raw);
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     initNav();
+    initSyntaxHighlight();
     initCosine2D();
     initVector3D();
   });

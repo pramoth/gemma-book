@@ -336,6 +336,15 @@ pre code {
   font-size: inherit;
 }
 
+/* Syntax Highlighting Tokens */
+.tok-kw   { color: #c084fc; font-weight: 600; }
+.tok-str  { color: #86efac; }
+.tok-num  { color: #fbbf24; }
+.tok-fn   { color: #38bdf8; }
+.tok-com  { color: #64748b; font-style: italic; }
+.tok-ctrl { color: #2dd4bf; font-weight: 700; }
+.tok-role { color: #fb923c; font-weight: 600; }
+
 /* Callouts & Key Takeaways */
 .callout {
   background: var(--surface);
