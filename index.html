@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>เจาะลึกการทำงานของ LLM ฉบับโปรแกรมเมอร์ (ด้วย Gemma 4)</title>
+  <meta name="description" content="หนังสือออนไลน์อธิบายการทำงานของ LLM และ Gemma 4 ครบทั้ง 5 ด่าน ด้วยมุมมองโปรแกรมเมอร์ พร้อมกราฟิก 3D Canvas หมุนได้">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="mobile-bar">
+    <button type="button" id="mobile-menu-btn" class="mobile-menu-btn" aria-controls="book-sidebar">☰ สารบัญ</button>
+    <span style="font-weight:700;font-size:14.5px;color:var(--heading);">Gemma 4: How LLMs Work</span>
+  </div>
+  <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+  <div class="book-shell">
+    <!-- ==================== SIDEBAR TOC ==================== -->
+    <aside id="book-sidebar" class="sidebar" aria-label="สารบัญหนังสือ">
+      <div class="book-brand">
+        <p class="book-brand-kicker">Programmer's First-Principles Guide</p>
+        <p class="book-brand-title">เจาะลึกการทำงานของ LLM<br>(ด้วย Gemma 4)</p>
+      </div>
+      <nav>
+        <ul class="toc-list">
+          <li class="toc-chapter">
+            <a class="toc-link active" href="#overview">ภาพรวม: 5 ด่านของ LLM</a>
+          </li>
+          <li class="toc-chapter">
+            <a class="toc-link" href="#ch1">บทที่ 1: Tokenization</a>
+            <ul class="toc-sublist">
+              <li><a class="toc-sublink" href="#ch1-hot-cold">Hot Path vs. Cold Path</a></li>
+              <li><a class="toc-sublink" href="#ch1-vocab">ส่องตาราง 262,144 ช่อง</a></li>
+              <li><a class="toc-sublink" href="#ch1-fallback">UTF-8 Byte Fallback</a></li>
+              <li><a class="toc-sublink" href="#ch1-qa">Q&amp;A เจาะลึก (Q1–Q7)</a></li>
+            </ul>
+          </li>
+          <li class="toc-chapter">
+            <a class="toc-link" href="#ch2">บทที่ 2: Embeddings</a>
+            <ul class="toc-sublist">
+              <li><a class="toc-sublink" href="#ch2-cosine">Cosine Similarity (Canvas)</a></li>
+              <li><a class="toc-sublink" href="#ch2-vector3d">เวกเตอร์ 3 มิติหมุนได้ (3D)</a></li>
+              <li><a class="toc-sublink" href="#ch2-ple">Multimodal &amp; PLE บนมือถือ</a></li>
+            </ul>
+          </li>
+          <li class="toc-chapter">
+            <a class="toc-link" href="#ch3">บทที่ 3: Attention &amp; Layers</a>
+            <ul class="toc-sublist">
+              <li><a class="toc-sublink" href="#ch3-qkv">Q, K, V &amp; Causal Mask</a></li>
+              <li><a class="toc-sublink" href="#ch3-moe">GeGLU Dense vs. MoE</a></li>
+              <li><a class="toc-sublink" href="#ch3-long">ทริค 256K Context &amp; KV</a></li>
+            </ul>
+          </li>
+          <li class="toc-chapter">
+            <a class="toc-link" href="#ch4">บทที่ 4: Sampling &amp; Decoding</a>
+            <ul class="toc-sublist">
+              <li><a class="toc-sublink" href="#ch4-sampling">Logits, Softmax, Temp/K/P</a></li>
+              <li><a class="toc-sublink" href="#ch4-mtp">MTP Speculative Decoding</a></li>
+              <li><a class="toc-sublink" href="#ch4-diffusion">DiffusionGemma</a></li>
+            </ul>
+          </li>
+          <li class="toc-chapter">
+            <a class="toc-link" href="#ch5">บทที่ 5: Chat, Thinking &amp; Tools</a>
+            <ul class="toc-sublist">
+              <li><a class="toc-sublink" href="#ch5-think">ทำไม &lt;|think|&gt; ถึงฉลาดขึ้น</a></li>
+              <li><a class="toc-sublink" href="#ch5-python">โค้ด Python รันได้จริง</a></li>
+            </ul>
+          </li>
+        </ul>
+      </nav>
+    </aside>
+
+    <!-- ==================== MAIN BOOK CONTENT ==================== -->
+    <main class="book-main">
+      <article class="book-content">
+
+        <!-- OVERVIEW -->
+        <section id="overview" class="chapter">
+          <span class="chapter-badge">บทนำ &amp; ภาพรวม</span>
+          <h1>เจาะลึกการทำงานของ LLM ฉบับโปรแกรมเมอร์ (ด้วย Gemma 4)</h1>
+          <p>
+            เรียบเรียงใหม่จาก <a href="https://gemma.ai/learn/how-llms-work/" target="_blank" rel="noopener">How LLMs work (with Gemma 4)</a>
+            ให้เป็นหนังสืออ่านลื่นแบบรวดเดียวจบ อธิบายด้วย <strong>มุมมองของโปรแกรมเมอร์ (First Principles)</strong> เน้นเข้าใจ
+            <em>"ทำไมต้องออกแบบแบบนี้"</em> มากกว่าท่องสูตร พร้อมช่วง Q&amp;A และกราฟิก Canvas 3D เฉพาะจุดที่ภาพนิ่งอธิบายยาก
+          </p>
+
+          <h3>5 ด่านของ LLM Pipeline</h3>
+          <p>
+            หัวใจของ LLM อย่าง <strong>Gemma 4</strong> คือฟังก์ชันที่รับลำดับข้อมูลเข้าไป (ข้อความ, โค้ด, รูปภาพ หรือเสียง)
+            คำนวณความน่าจะเป็นของ "ชิ้นส่วนคำถัดไป" จากพจนานุกรมขนาด <code>262,144</code> ช่อง แล้วเลือกมา 1 ชิ้น จากนั้นวนลูปส่งกลับไปด่านที่ 2 ซ้ำเรื่อย ๆ จนกว่าจะเจอสัญญาณหยุด (<code>&lt;turn|&gt;</code>)
+          </p>
+
+          <div class="pipeline-grid" aria-label="5-stage LLM pipeline">
+            <div class="pipeline-step">
+              <div class="pipeline-num">STAGE 01</div>
+              <div class="pipeline-name">Tokenization</div>
+              <div class="pipeline-desc">Text → Token IDs (262,144 vocab)</div>
+            </div>
+            <div class="pipeline-step">
+              <div class="pipeline-num">STAGE 02</div>
+              <div class="pipeline-name">Embeddings</div>
+              <div class="pipeline-desc">IDs → Meaning Vectors (+ PLE)</div>
+            </div>
+            <div class="pipeline-step">
+              <div class="pipeline-num">STAGE 03</div>
+              <div class="pipeline-name">Transformer</div>
+              <div class="pipeline-desc">Local/Global Attention + FFN/MoE</div>
+            </div>
+            <div class="pipeline-step">
+              <div class="pipeline-num">STAGE 04</div>
+              <div class="pipeline-name">Sampling</div>
+              <div class="pipeline-desc">Logits → Softmax → Temp/K/P</div>
+            </div>
+            <div class="pipeline-step">
+              <div class="pipeline-num">STAGE 05</div>
+              <div class="pipeline-name">Autoregressive</div>
+              <div class="pipeline-desc">ต่อท้าย Token แล้ววนกลับด่าน 2</div>
+            </div>
+          </div>
+
+<pre><code>token_ids = tokenize(prompt)                  # ด่าน 1: String -&gt; list[int]
+
+while True:
+    vectors = embed(token_ids)                # ด่าน 2: int -&gt; vector ความหมาย
+    hidden  = transformer_layers(vectors)     # ด่าน 3: เชื่อมบริบท + คิดลึก
+    next_id = sample_next_token(hidden[-1])   # ด่าน 4: ทาย Token ถัดไป 1 ตัว
+
+    if next_id in (TURN_END_ID, EOS_ID):      # ด่าน 5: เจอสัญญาณหยุดหรือยัง?
+        break
+    token_ids.append(next_id)                 # ต่อท้ายแล้ววนลูปใหม่!</code></pre>
+
+          <h3>รู้จักครอบครัว Gemma 4 ทั้ง 5 รุ่น</h3>
+          <div class="table-wrapper" tabindex="0" role="region" aria-label="ตารางเปรียบเทียบ Gemma 4 ทั้ง 5 รุ่น">
+            <table>
+              <thead>
+                <tr>
+                  <th>รุ่น</th>
+                  <th>พารามิเตอร์</th>
+                  <th>สถาปัตยกรรม</th>
+                  <th>Layers</th>
+                  <th>Context</th>
+                  <th>Local Window</th>
+                  <th>Local : Global</th>
+                  <th>Modalities</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th>Gemma 4 E2B</th>
+                  <td>2.3B effective (5.1B w/ PLE)</td>
+                  <td>Dense + Per-Layer Embeddings</td>
+                  <td>35</td>
+                  <td>128K</td>
+                  <td>512</td>
+                  <td>4 : 1</td>
+                  <td>Text, Image, Audio, Video</td>
+                </tr>
+                <tr>
+                  <th>Gemma 4 E4B</th>
+                  <td>4.5B effective (8.0B w/ PLE)</td>
+                  <td>Dense + Per-Layer Embeddings</td>
+                  <td>42</td>
+                  <td>128K</td>
+                  <td>512</td>
+                  <td>5 : 1</td>
+                  <td>Text, Image, Audio, Video</td>
+                </tr>
+                <tr>
+                  <th>Gemma 4 12B</th>
+                  <td>11.95B</td>
+                  <td>Unified (Encoder-free linear projection)</td>
+                  <td>48</td>
+                  <td>256K</td>
+                  <td>1,024</td>
+                  <td>5 : 1</td>
+                  <td>Text, Image, Audio, Video</td>
+                </tr>
+                <tr>
+                  <th>Gemma 4 26B A4B</th>
+                  <td>25.2B total / <strong>3.8B active</strong></td>
+                  <td>MoE (8 of 128 routed + 1 shared)</td>
+                  <td>30</td>
+                  <td>256K</td>
+                  <td>1,024</td>
+                  <td>5 : 1</td>
+                  <td>Text, Image, Video</td>
+                </tr>
+                <tr>
+                  <th>Gemma 4 31B</th>
+                  <td>30.7B</td>
+                  <td>Dense</td>
+                  <td>60</td>
+                  <td>256K</td>
+                  <td>1,024</td>
+                  <td>5 : 1</td>
+                  <td>Text, Image, Video</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ==================== CHAPTER 1 ==================== -->
+        <section id="ch1" class="chapter">
+          <span class="chapter-badge">บทที่ 1 / 5</span>
+          <h2>Tokenization — แปลงข้อความให้เป็นตัวเลข</h2>
+
+          <h3>1.1 จุดประสงค์หลัก: ทำไมต้องหั่นเป็น Subwords?</h3>
+          <p>
+            Neural Network ทำได้อย่างเดียวคือคูณเมทริกซ์ของตัวเลข มันรับ String ดิบอย่าง <code>"Hello world!"</code> หรือ <code>"สวัสดีครับ"</code>
+            ไม่ได้ ด่านแรกสุด (Tokenizer) จึงทำหน้าที่แปลง String ให้เป็นลิสต์ของตัวเลขจำนวนเต็ม (<code>list[int]</code>)
+          </p>
+          <ul>
+            <li><strong>ทีละตัวอักษร (Character):</strong> ตารางเล็กมาก แต่ข้อความยาวขึ้น 4–5 เท่า เปลือง context และโมเดลต้องเสียหลายเลเยอร์แค่เพื่อสะกดคำ</li>
+            <li><strong>ทีละคำ (Whole Word):</strong> ข้อความสั้น แต่ต้องมีคำศัพท์เป็นล้าน ๆ ช่องและพังทันทีที่เจอคำใหม่หรือชื่อตัวแปรในโค้ด</li>
+            <li><strong>ทีละชิ้นส่วนคำ (Subword — BPE):</strong> จุดสมดุลที่ Gemma 4 ใช้ — คำที่เจอบ่อยเก็บเป็น 1 ช่องเต็ม (<code>▁cat</code>) ส่วนคำยาวหรือคำหายากต่อจากชิ้นส่วนย่อยได้ (<code>"un" + "believ" + "able"</code>)</li>
+          </ul>
+
+          <h3 id="ch1-hot-cold">1.2 ดีไซน์ตาราง 262,144 ช่อง: กฎ Hot Path vs. Cold Path</h3>
+          <p>
+            Gemma 4 ทุกรุ่นใช้ตารางคำศัพท์เดียวกันขนาด <strong><code>262,144</code> ช่อง</strong> (<code>2<sup>18</sup></code> เพื่อความลงตัวกับ GPU/TPU Tensor Cores)
+            ลองคิดปัญหาวิศวกรรมดูครับ: เรามีโควตาแค่ 262,144 ช่องที่ต้องแชร์กันทุกภาษา (140+ ภาษา) + โค้ด + อีโมจิ แต่บนโลกมีอักขระ Unicode กว่า 150,000+ ตัว (พื้นที่รหัสทั้งหมด 1,114,112 ช่อง) และมีอีโมจิใหม่เพิ่มทุกปี!
+          </p>
+          <p>ทางออกของ Gemma 4 คือแนวคิดแบบ <strong>Cache (Hot Path vs. Cold Path)</strong>:</p>
+          <ul>
+            <li><strong>Hot Path (คำ/ตัวอักษรที่เจอบ่อย → เก็บเต็ม ๆ 1 ช่อง):</strong> เช่น <code>▁cat</code> (<code>5866</code>), <code>加</code> (<code>237410</code>), <code>さん</code> (<code>9821</code>), 4 spaces ของ Python <code>▁▁▁▁</code> (<code>140</code>)</li>
+            <li><strong>Cold Path (อักษรหายากสุด ๆ หรืออีโมจิในอนาคต → เลโก้ 256 Bytes):</strong> เหมือนเรามีเลขโดดแค่ 10 ตัว (<code>0–9</code>) แต่ผสมเป็นตัวเลขได้ไม่จำกัด — Gemma 4 เสียพื้นที่แค่ <strong>256 ช่อง</strong> (<code>&lt;0x00&gt;</code>–<code>&lt;0xFF&gt;</code>, ไม่ถึง 0.1% ของตาราง!) เพื่อเก็บทีละ 1 byte พอเอามาเรียงต่อกัน 1–4 ตัวก็ประกอบเป็นตัวอักษรได้ครบทั้ง 1.1 ล้านช่องของ Unicode!</li>
+          </ul>
+
+          <h3 id="ch1-vocab">1.3 ส่องไส้ในตาราง 262,144 ช่อง</h3>
+          <div class="table-wrapper" tabindex="0" role="region" aria-label="หมวดหมู่ Token ใน Gemma 4">
+            <table>
+              <thead>
+                <tr>
+                  <th>หมวดหมู่</th>
+                  <th>ตัวอย่าง</th>
+                  <th>Token ID จริง</th>
+                  <th>เหตุผลในการออกแบบ</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th>คำติดเว้นวรรคหน้า (<code>▁</code>)</th>
+                  <td><code>▁the</code>, <code>▁is</code>, <code>▁cat</code>, <code>▁Gemma</code></td>
+                  <td><code>506</code>, <code>563</code>, <code>5866</code>, <code>147224</code></td>
+                  <td>แปะเว้นวรรคไว้หน้าคำด้วย <code>▁</code> ทำให้ encode/decode ย้อนกลับได้ 100% ไม่เสีย whitespace</td>
+                </tr>
+                <tr>
+                  <th>Subword Stems</th>
+                  <td><code>Ant</code>, <code>idis</code>, <code>establishment</code></td>
+                  <td><code>14054</code>, <code>33090</code>, <code>163524</code></td>
+                  <td>ประกอบคำที่ไม่คุ้นจากชิ้นส่วนย่อยได้เหมือนต่อเลโก้</td>
+                </tr>
+                <tr>
+                  <th>ตัวเลขทีละหลัก</th>
+                  <td><code>1</code>, <code>4</code>, <code>0</code> (ใน <code>"140"</code>)</td>
+                  <td><code>236770</code>, <code>236812</code>, <code>236771</code></td>
+                  <td>แยกเป็นหลักเดียวเสมอเพื่อให้คิดเลขตามค่าประจำหลักได้แม่นยำ</td>
+                </tr>
+                <tr>
+                  <th>โค้ด &amp; Indentation</th>
+                  <td><code>def</code>, <code>▁▁▁▁</code> (4 spaces), <code>return</code></td>
+                  <td><code>2063</code>, <code>140</code>, <code>2060</code></td>
+                  <td>ยุบ 4 spaces เหลือ 1 token ทำให้เขียน/อ่านโค้ด Python เร็วขึ้นมาก</td>
+                </tr>
+                <tr>
+                  <th>หลายภาษา &amp; อีโมจิ</th>
+                  <td><code>안녕하세요</code>, <code>▁지원</code>, <code>🚀</code></td>
+                  <td><code>61659</code>, <code>65363</code>, <code>242015</code></td>
+                  <td>ตารางใหญ่ 262K ช่วยให้ภาษาไทยและอักษรที่ไม่ใช่ละตินไม่โดนซอยย่อยเกินไป</td>
+                </tr>
+                <tr>
+                  <th>UTF-8 Byte Fallback</th>
+                  <td><code>&lt;0x00&gt;</code> .. <code>&lt;0xFF&gt;</code></td>
+                  <td><code>238</code> – <code>493</code></td>
+                  <td>เลโก้ 256 ชิ้น รับประกันว่าจะไม่มีวันสูญเสียข้อมูลเป็น <code>&lt;unk&gt;</code></td>
+                </tr>
+                <tr>
+                  <th>Control Tokens</th>
+                  <td><code>&lt;|turn&gt;</code>, <code>&lt;turn|&gt;</code>, <code>&lt;|think|&gt;</code>, <code>&lt;|image|&gt;</code></td>
+                  <td><code>105</code>, <code>106</code>, <code>98</code>, <code>258880</code></td>
+                  <td>คำสั่งพิเศษจัดโครงสร้างแชต โหมดคิดวิเคราะห์ เรียก Tool และแนบภาพ/เสียง</td>
+                </tr>
+                <tr>
+                  <th>ช่องจอง <code>&lt;unusedXX&gt;</code></th>
+                  <td><code>&lt;unused0&gt;</code> .. <code>&lt;unused6226&gt;</code></td>
+                  <td>6,227 ช่องว่าง</td>
+                  <td>เพิ่ม token ใหม่ตอน fine-tune หรืออัปเกรดฟีเจอร์ข้ามรุ่นได้โดยไม่ต้อง resize เมทริกซ์</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 id="ch1-fallback">1.4 ตาข่ายนิรภัย 2 ชั้น: ตัวอย่าง <code>똠얌꿍</code> และ <code>加鬮さん</code></h3>
+          <p>
+            เมื่อเจอคำเกาหลี <code>똠얌꿍</code> (ต้มยำกุ้ง) หรือชื่อญี่ปุ่น <code>加鬮さん</code> (ที่มีคันจิหายาก 26 ขีด <code>鬮</code>):
+            ชั้นที่ 1 จะจับส่วนที่รู้จักก่อน (<code>加</code> = <code>237410</code>, <code>さん</code> = <code>9821</code>)
+            ส่วนอักษรที่ไม่มีในตารางเลยอย่าง <code>鬮</code> จะตกไปชั้นที่ 2 คือ <strong>UTF-8 Byte Fallback</strong> ด้วยสูตร <code>ID = 238 + byte_value</code>:
+          </p>
+<pre><code>raw_bytes = "鬮".encode("utf-8")      # ได้ b'\xe9\xac\xae'
+byte_values = list(raw_bytes)         # [233, 172, 174] &lt;-- ค่า uint8 ของแต่ละ byte
+token_ids = [238 + b for b in byte_values]
+# 238 + 233 = 471 (&lt;0xE9&gt;)
+# 238 + 172 = 410 (&lt;0xAC&gt;)
+# 238 + 174 = 412 (&lt;0xAE&gt;)
+# ผลลัพธ์ของ "加鬮さん": [237410, 471, 410, 412, 9821]  (Lossless 100%!)</code></pre>
+
+          <div id="ch1-qa" class="qa-section">
+            <h3>1.5 ช่วง Q&amp;A เจาะลึก (คุยกันให้เคลียร์)</h3>
+
+            <div class="qa-card">
+              <p class="qa-q">Q1: ตาราง 262,144 ช่อง รวมทุกภาษาไว้ด้วยกันหมดเลยใช่ไหม? แล้วภาษาไทยได้ประโยชน์อะไร?</p>
+              <p><strong>ใช่ครับ</strong> รวมทุกภาษา (140+ ภาษา), โค้ด, ตัวเลข, อีโมจิ และ Byte Fallback ไว้ในตารางเดียวกันหมด แต่ BPE แจกโควตาตามความถี่ในข้อมูลเทรน สำหรับ <strong>ภาษาไทย</strong> ตารางขนาด 262K ช่วยลดจำนวน token ลงมหาศาลเมื่อเทียบกับโมเดลรุ่นเก่า (32K) ที่เคยหั่นคำว่า <code>"สวัสดี"</code> เป็น UTF-8 bytes ยาวเกือบ 20 tokens ส่วนเหตุผลที่ไม่ขยายเป็น 10 ล้านช่องเพราะจะทำให้ Embedding Table กิน VRAM มหาศาล, LM Head ช้าลงทุก token, และคำหายากจะถูกเทรนไม่สุก</p>
+            </div>
+
+            <div class="qa-card">
+              <p class="qa-q">Q2: ทำไมการยุบตัวอักษรที่ไม่รู้จักเป็น <code>&lt;unk&gt;</code> ถึงเรียกว่าข้อมูล "พัง"?</p>
+              <p>เพราะ Tokenizer ที่ดีต้องเป็น <strong>Lossless Encoding</strong> (<code>decode(encode(text)) == text</code>) ถ้ายุบเป็น <code>&lt;unk&gt;</code> (ID 3) จะเกิด Data Corruption ถาวร (<code>"加鬮さん"</code> กลายเป็น <code>"加&lt;unk&gt;さん"</code> เหมือนบั๊ก encoding <code></code>), เกิด Hash Collision สุดโต่ง (อักษรหายากทุกตัวโดนโยนลง ID 3 เหมือนกันหมด), และโมเดลจะ copy หรือพิมพ์ชื่อนั้นกลับออกมาไม่ได้เลย</p>
+            </div>
+
+            <div class="qa-card">
+              <p class="qa-q">Q3: เลข <code>237410</code> (ของ <code>"加"</code>) คืออะไร? ใช่ 1 char หรือใช่ UTF-8 ไหม?</p>
+              <p><strong>ไม่ใช่ Unicode และไม่ใช่ UTF-8 ครับ</strong> (Unicode ของ <code>"加"</code> คือ <code>U+52A0</code> / UTF-8 คือ <code>0xE5 0x8A 0xA0</code>) เลข <code>237410</code> เป็นแค่ <strong>Primary Key / Index แถว</strong> เฉพาะของ Gemma 4 (<code>id_to_token[237410] == "加"</code>) และ 1 Token ID ไม่จำเป็นต้องเป็น 1 char เสมอไป บางช่องเป็นเศษ 1 byte (<code>&lt;0xE9&gt;</code>) บางช่องยาวถึง 13 ตัวอักษร (<code>establishment</code>)</p>
+            </div>
+
+            <div class="qa-card">
+              <p class="qa-q">Q4: ในสูตร <code>ID = 238 + byte_value</code> ตัว <code>byte_value</code> คืออะไร? แล้วต้องเรียงลำดับไหม?</p>
+              <p><code>byte_value</code> คือค่า <code>uint8</code> (<code>0–255</code>) ของแต่ละ byte ใน UTF-8 ส่วน <code>238</code> คือ offset จุดเริ่มต้นของบล็อก byte tokens ในตาราง และ <strong>ลำดับใน Token Sequence ต้องเรียงเป๊ะ ๆ ห้ามสลับ</strong> เพราะ UTF-8 มีโครงสร้างบิตกำหนดหัว/หาง ถ้าสลับจะกลายเป็น Invalid UTF-8 ทันที</p>
+            </div>
+
+            <div class="qa-card">
+              <p class="qa-q">Q5: ทำไมไม่ใส่ String UTF-8 3 Byte ครบตัวไปเลยทุกตัว?</p>
+              <p>ตัวที่ <strong>เจอบ่อย</strong> (เช่น <code>"加"</code>, <code>"ก"</code>, <code>"ส"</code>) ใส่เป็น String เต็ม ๆ 1 ช่องให้อยู่แล้วครับ แต่ที่ไม่ใส่ "ทุกตัวบนโลก" เพราะทุกชุด 3-byte ที่เป็นไปได้มีถึง 16.7 ล้านแบบ การเก็บเลโก้ 1-byte แค่ 256 ช่อง (< 0.1% ของตาราง) แล้วนำมาผสมกันจึงคุ้มค่าและรองรับตัวอักษรในอนาคตได้ 100%</p>
+            </div>
+
+            <div class="qa-card">
+              <p class="qa-q">Q6: ตาราง <code>vocab</code> เก็บไว้ใน Code หรือ Encode ลงไฟล์แยก? แล้วขา Encode กับ Decode ใช้ตัวแปรเดียวกันไหม?</p>
+              <p><strong>เก็บเป็นไฟล์ข้อมูลแยกจากโค้ดครับ</strong> เช่น <code>tokenizer.json</code> (ขนาด ~32.2 MB ใน Gemma 4), <code>tokenizer.model</code> (Protobuf) หรือฝังใน header ของ <code>.gguf</code> เพื่อให้แยก Logic ออกจาก Data โดยในไฟล์ JSON ฟิลด์ <code>"vocab"</code> เก็บเป็น <code>dict[str, int]</code> และเมื่อโหลดเข้า RAM โค้ดจะสร้าง <strong>Bi-directional Map 2 ตัวคนละทิศกัน</strong> เพื่อให้เร็ว <code>O(1)</code> ทั้งสองขา: ขา Encode <code>token_to_id["加"] == 237410</code> และขา Decode <code>id_to_token[237410] == "加"</code></p>
+            </div>
+
+            <div class="qa-card">
+              <p class="qa-q">Q7: <code>merges</code> ในไฟล์ <code>tokenizer.json</code> คืออะไร? มี <code>vocab</code> อย่างเดียวไม่พอเหรอ?</p>
+              <p><strong><code>merges</code> คือ "กฎลำดับการจับคู่รวมร่าง" (Priority List) ของ BPE</strong> เพราะคำหนึ่งคำอาจหั่นได้หลายแบบ <code>merges</code> จึงเป็นบันทึกประวัติตอนเทรน (514,906 กฎใน Gemma 4) ที่บอกให้ Tokenizer รู้ว่าต้องรวมชิ้นส่วนคู่ไหนก่อนคู่ไหนหลัง (เช่น <code>["t","h"] → "th"</code> แล้วค่อย <code>["th","e"] → "the"</code>) เพื่อให้ได้ผลลัพธ์แบบ Deterministic 100% ก่อนนำชิ้นส่วนสุดท้ายไปเปิด <code>token_to_id</code></p>
+            </div>
+          </div>
+
+          <div class="callout takeaway">
+            <p class="callout-title">Key Takeaway — บทที่ 1</p>
+            <p>Tokenization เป็นแค่การเปิดพจนานุกรมแบบตายตัว ยังไม่มีคณิตศาสตร์ของ Neural Network เกิดขึ้นเลย ผลลัพธ์เป็นแค่ลิสต์ของ Primary Key เช่น <code>[818, 5866, 2838, 580, 506, 1756, 236761]</code> ซึ่งเลข <code>5866</code> (<code>▁cat</code>) ไม่ได้มีความหมายใกล้เคียงกับ <code>5867</code> เลย</p>
+          </div>
+        </section>
+
+        <!-- ==================== CHAPTER 2 ==================== -->
+        <section id="ch2" class="chapter">
+          <span class="chapter-badge">บทที่ 2 / 5</span>
+          <h2>Embeddings — แปลงรหัส ID ให้มีความหมาย</h2>
+
+          <h3>2.1 จุดประสงค์หลัก: จาก Primary Key สู่พิกัดความหมาย</h3>
+          <p>
+            เราส่งเลข ID อย่าง <code>5866</code> เข้าไปบวกลบคูณหารใน Neural Network ตรง ๆ ไม่ได้ เพราะมันจะเข้าใจผิดว่า <code>"cat"</code> มีค่ามากกว่า <code>"the"</code> (<code>506</code>) ถึง 11 เท่า!
+            ทางออกคือใช้ Token ID เป็น <strong>Row Index</strong> ไปเปิดตาราง <strong>Embedding Table</strong> แบบ <strong><code>O(1)</code> Array Lookup</strong>:
+          </p>
+<pre><code># embedding_table ขนาด [262_144, d_model]
+# เช่น Gemma 4 E2B: [262_144, 1_536] (BF16 ~805 MB), E4B: 2,560 มิติ, 31B: 5,376 มิติ
+cat_vector = embedding_table[5866]   # ได้ array ของ float 1,536 ตัว!</code></pre>
+          <p>
+            ให้มอง 1,536 ตัวเลขนี้เป็น <strong>พิกัด GPS ในแผนที่ความหมาย 1,536 มิติ</strong> ที่โมเดลเรียนรู้ตำแหน่งเองจากการอ่านข้อมูลหลายล้านล้านคำ จนคำที่ความหมายใกล้กันไหลมากระจุกอยู่ใกล้กันโดยธรรมชาติ
+          </p>
+
+          <h3 id="ch2-cosine">2.2 วัดความใกล้เคียงกันด้วย Cosine Similarity</h3>
+          <p>
+            เราไม่ได้วัดระยะทางตรง ๆ แต่วัด <strong>"มุม"</strong> ระหว่างลูกศรสองเส้น โดยเอาผลคูณทีละช่อง (<code>dot_product</code>) มาหารด้วยความยาวของลูกศรทั้งสอง (<code>len_a * len_b</code>) เพื่อให้ตัดเรื่องขนาดทิ้ง เหลือแค่ <strong>ทิศทางล้วน ๆ</strong>:
+          </p>
+<pre><code>import math
+
+def cosine_similarity(a: list[float], b: list[float]) -&gt; float:
+    dot_product = sum(x * y for x, y in zip(a, b))   # คูณทีละช่องแล้วบวกกัน
+    len_a = math.sqrt(sum(x * x for x in a))         # ความยาวของเวกเตอร์ a (L2 Norm)
+    len_b = math.sqrt(sum(y * y for y in b))         # ความยาวของเวกเตอร์ b (L2 Norm)
+    return dot_product / (len_a * len_b)             # หารความยาวออก -> เหลือแค่ "มุม"</code></pre>
+
+          <!-- INTERACTIVE CANVAS 1: 2D COSINE SIMILARITY -->
+          <figure class="canvas-figure">
+            <div class="canvas-header">
+              <p class="canvas-title">ลองลากดูเอง: Cosine Similarity &amp; การ Normalize ความยาว</p>
+              <span class="canvas-hint">ลากปลายลูกศร b บนภาพ หรือเลื่อนแถบด้านล่าง</span>
+            </div>
+            <div class="canvas-stage">
+              <canvas id="cosine-canvas" width="740" height="360" aria-label="กราฟิก Cosine Similarity แบบโต้ตอบ"></canvas>
+            </div>
+            <div class="slider-row">
+              <div class="slider-group">
+                <label for="cos-angle">มุม θ ระหว่าง a กับ b <strong id="cos-angle-val">28°</strong></label>
+                <input id="cos-angle" type="range" min="0" max="180" value="28">
+              </div>
+              <div class="slider-group">
+                <label for="cos-len">ความยาวของลูกศร b <strong id="cos-len-val">1.5×</strong></label>
+                <input id="cos-len" type="range" min="0.5" max="1.8" step="0.1" value="1.5">
+              </div>
+            </div>
+            <div id="cos-readout" class="readout-bar"></div>
+          </figure>
+
+          <p>
+            สังเกตเวลาคุณเลื่อนแถบ <strong>"ความยาวของลูกศร b"</strong> โดยไม่เปลี่ยนมุมครับ — ค่า <code>dot(a, b)</code> จะเปลี่ยนตามความยาว แต่ค่า <strong><code>cos(a, b)</code> จะนิ่งสนิทไม่เปลี่ยนเลย!</strong> เพราะเราหารความยาวออกไปแล้ว
+            ในตาราง Layer-0 จริงของ Gemma 4 E2B เราจะเห็น <code>cos(▁king, ▁queen) = 0.58</code>, <code>cos(▁kitten, ▁puppy) = 0.54</code>, และ <code>cos(▁king - ▁man + ▁woman, ▁queen) = 0.56</code>
+          </p>
+
+          <h3 id="ch2-vector3d">2.3 ทำไม <code>math.sqrt(sum(x * x for x in a))</code> ถึงคือความยาวเวกเตอร์? (3D Canvas หมุนได้!)</h3>
+          <p>
+            มันคือ <strong>ทฤษฎีบทพีทาโกรัส</strong> ที่ทำซ้อนกันทีละมิติครับ! ใน 3 มิติ <code>a = [3, 4, 12]</code> ให้ลองนึกเป็นกล่องสี่เหลี่ยม 3D:
+            <strong>รอบที่ 1</strong> หาเส้นทแยงบนพื้น <code>d = √(3² + 4²) = 5</code> แล้ว <strong>รอบที่ 2</strong> ยกสามเหลี่ยมมุมฉากตั้งขึ้นไปตามความสูง <code>z = 12</code> จะได้ <code>||a|| = √(5² + 12²) = 13</code>
+            พอแทน <code>d² = x² + y²</code> กลับเข้าไป มันจึงยุบรวมเป็น <code>√(x² + y² + z²)</code> — และใน 1,536 มิติก็ใช้ลูปเดิมเป๊ะ!
+          </p>
+
+          <!-- INTERACTIVE CANVAS 2: 3D ROTATABLE + ANIMATED VECTOR BOX -->
+          <figure class="canvas-figure">
+            <div class="canvas-header">
+              <p class="canvas-title">กล่องเวกเตอร์ 3 มิติ (x, y, z) — ลากเมาส์หมุนดูได้ 360°</p>
+              <span class="canvas-hint">ลากบนภาพเพื่อหมุนมุมกล้อง · กดปุ่มเล่นแอนิเมชัน 2 รอบ</span>
+            </div>
+            <div class="canvas-stage">
+              <canvas id="vector3d-canvas" width="740" height="430" aria-label="กราฟิก 3D แสดงการหาความยาวเวกเตอร์ x, y, z"></canvas>
+            </div>
+            <div class="canvas-controls">
+              <button type="button" id="v3-play" class="btn primary">▶ เล่นแอนิเมชัน 2 รอบ</button>
+              <button type="button" id="v3-step1" class="btn">รอบที่ 1: พื้น (x, y → d)</button>
+              <button type="button" id="v3-step2" class="btn active">รอบที่ 2: ยกแกน z → ||a||</button>
+              <button type="button" id="v3-autorotate" class="btn">หมุนอัตโนมัติ</button>
+              <button type="button" id="v3-reset" class="btn">รีเซ็ต [3, 4, 12]</button>
+            </div>
+            <div class="slider-row">
+              <div class="slider-group">
+                <label for="v3-x">แกน X <strong id="v3-x-val">3</strong></label>
+                <input id="v3-x" type="range" min="1" max="12" value="3">
+              </div>
+              <div class="slider-group">
+                <label for="v3-y">แกน Y <strong id="v3-y-val">4</strong></label>
+                <input id="v3-y" type="range" min="1" max="12" value="4">
+              </div>
+              <div class="slider-group">
+                <label for="v3-z">แกน Z <strong id="v3-z-val">12</strong></label>
+                <input id="v3-z" type="range" min="1" max="14" value="12">
+              </div>
+            </div>
+            <div id="v3-readout" class="readout-bar"></div>
+          </figure>
+
+          <h3 id="ch2-ple">2.4 นวัตกรรมด่าน Embedding ของ Gemma 4 (Multimodal + PLE)</h3>
+          <ul>
+            <li>
+              <strong>Multimodal "Soft Tokens" ใน Vector Space เดียวกัน:</strong>
+              เมื่อแนบรูป (<code>&lt;|image|&gt;</code> ID <code>258880</code>, ปรับได้ 70–1,120 tokens/รูป) หรือเสียง (<code>&lt;|audio|&gt;</code> ID <code>258881</code>) Gemma 4 จะแปลงพิกเซล/คลื่นเสียงให้เป็น Vector ขนาด <code>d_model</code> เดียวกันเป๊ะกับข้อความ (ใน <strong>Gemma 4 12B Unified</strong> ตัด encoder หนัก ๆ ทิ้ง ใช้ Linear Projection ชั้นเดียวบนแพตช์ภาพ <code>48×48</code> และเฟรมเสียง <code>40ms</code> ยิงตรงเข้า LLM เลย!)
+            </li>
+            <li>
+              <strong>Per-Layer Embeddings (PLE) ใน E2B และ E4B:</strong>
+              ตัว "E" ย่อมาจาก <strong>Effective parameters</strong> (E2B = 2.3B active / 5.1B รวม PLE; E4B = 4.5B active / 8.0B รวม PLE) บนมือถือ VRAM แพงแต่ Flash Storage เหลือเฟือ Gemma 4 จึงแจกตาราง Embedding ย่อยขนาด <code>256</code> มิติประจำตัวให้ทุกเลเยอร์ (<code>262,144 × 35 × 256 = 2.35B</code> พารามิเตอร์ ~4.7 GB ใน E2B) ซึ่งนอนรออยู่ใน Flash Storage ได้เลย ไม่ต้องโหลดเข้า VRAM แค่ดึงแถวที่ใช้ด้วย <code>O(1)</code> แล้วฉีดเข้าแต่ละเลเยอร์ผ่าน GeLU Gate:
+            </li>
+          </ul>
+<pre><code>gate     = gelu(per_layer_input_gate(hidden_state))   # d_model -&gt; 256 (วาล์วเลือกตามบริบท)
+selected = gate * ple[l]                              # คูณทีละช่องคัดเฉพาะฟีเจอร์ที่ต้องใช้
+injected = post_per_layer_input_norm(per_layer_projection(selected))
+hidden_state = hidden_state + injected                # บวกเพิ่มเข้า Residual Stream</code></pre>
+
+          <div class="callout takeaway">
+            <p class="callout-title">Key Takeaway — บทที่ 2</p>
+            <p>ด่าน Embedding เป็นแค่ <code>O(1)</code> Lookup ที่แจก "พิกัดความหมายตั้งต้นแบบตายตัว" ให้แต่ละ Token — คำว่า <code>"bank"</code> จะได้ Vector เริ่มต้นตัวเดียวกันเป๊ะไม่ว่าจะแปลว่าธนาคารหรือตลิ่งแม่น้ำ เพื่อปรับความหมายตามประโยครอบข้าง Vector เหล่านี้จึงต้องเข้าสู่ <strong>บทที่ 3: Transformer Layers</strong></p>
+          </div>
+        </section>
+
+        <!-- ==================== CHAPTER 3 ==================== -->
+        <section id="ch3" class="chapter">
+          <span class="chapter-badge">บทที่ 3 / 5</span>
+          <h2>Attention &amp; Transformer Layers — เชื่อมบริบทและคิดลึก</h2>
+
+          <h3>3.1 จุดประสงค์หลัก: เปลี่ยน Vector ตายตัวให้เข้าใจบริบท</h3>
+          <p>
+            ในประโยค <em>"Mia took the <strong>trophy</strong> from the suitcase and <strong>polished it</strong> again"</em> คำว่า <code>"it"</code> หมายถึง <strong>trophy</strong>
+            แต่เปลี่ยนกริยาคำเดียวเป็น <em>"…and <strong>zipped it</strong> again"</em> คำว่า <code>"it"</code> กลับหมายถึง <strong>suitcase</strong>!
+            ทุก Layer ของ Transformer (35–60 ชั้นใน Gemma 4) จึงประกอบด้วย 2 ขั้นตอนหลัก (หุ้มด้วย <code>RMSNorm</code>):
+            <strong>Stage A: Causal Self-Attention</strong> (คุยกันข้ามคำ) และ <strong>Stage B: FFN / MoE</strong> (คิดลึกในคำตัวเอง)
+          </p>
+
+          <h3 id="ch3-qkv">3.2 Stage A: Causal Self-Attention (Q, K, V ฉบับโปรแกรมเมอร์)</h3>
+          <p>ให้มอง Q, K, V เหมือน <strong>Search Engine / Soft HashMap</strong> ที่ทุก Token (พร้อมตำแหน่งคำจาก RoPE) แยกเป็น 3 บทบาท:</p>
+          <ul>
+            <li><strong>Query (Q):</strong> "คำค้นหา" — ฉันกำลังมองหาบริบทอะไรจากคำก่อนหน้า? (เช่น <code>it</code> หลัง <code>polished</code> มองหาของที่ขัดเงาได้)</li>
+            <li><strong>Key (K):</strong> "ป้ายแท็ก" — ฉันมีคุณสมบัติอะไรให้คำข้างหลังมาค้น? (เช่น <code>trophy</code> ติดป้ายวัตถุโลหะ)</li>
+            <li><strong>Value (V):</strong> "เนื้อหาที่จะส่งต่อ" — ถ้าถูกเลือก ฉันจะส่งข้อมูลความหมายอะไรไปผสม?</li>
+          </ul>
+
+          <div class="formula-box">Attention(Q, K, V) = softmax( (Q · Kᵀ) / √d_k + M ) · V</div>
+
+<pre><code>scores = []
+for j in range(len(tokens)):
+    if j &gt; i:
+        scores.append(float("-inf"))               # Causal Mask (M): ห้ามแอบดูอนาคต!
+    else:
+        scores.append(dot(Q[i], K[j]) / math.sqrt(d_k))
+
+weights = softmax(scores)                          # แปลงเป็น % รวมได้ 100% (อนาคต = 0%)
+context_vector = sum(weights[j] * V[j] for j in range(i + 1))</code></pre>
+          <p>
+            <strong>กฎ Decoder-only (ห้ามมองไปข้างหน้า):</strong> ข้อมูลไหลจากซ้ายไปขวาเท่านั้น ถ้าคำใบ้อยู่ด้านหลังอย่าง
+            <em>"The robot picked up the glass ball because <strong>it</strong> was <strong>fragile</strong>."</em>
+            ตอนอยู่ที่ <code>it</code> โมเดลจะยังไม่เห็น <code>fragile</code> แต่จะเก็บทั้งสองความเป็นไปได้ไว้ก่อน แล้วค่อยคลี่คลายในอีก 2 ก้าวถัดไปเมื่อคำว่า <code>fragile</code> มองย้อนกลับมาเชื่อม <code>it</code> + <code>glass</code> + <code>ball</code> เข้าด้วยกัน!
+          </p>
+
+          <h3 id="ch3-moe">3.3 Stage B: GeGLU Dense FFN vs. Mixture-of-Experts (MoE)</h3>
+          <ul>
+            <li><strong>Dense Models (E2B, E4B, 12B, 31B):</strong> ทุก Token ผ่านบล็อก GeGLU FFN ชุดเดียวกัน (พิเศษใน <strong>E2B</strong>: 20 เลเยอร์ท้าย <code>L16–L35</code> ที่ประหยัดงบจาก KV Sharing จะขยายความกว้าง FFN เพิ่ม 2 เท่าจาก <code>6,144 → 12,288</code>)</li>
+            <li><strong>Mixture-of-Experts (Gemma 4 26B A4B):</strong> แบ่ง FFN เป็น <strong>128 Routed Experts + 1 Shared Expert</strong> โดยมี Router คอยเลือกปลุกแค่ <strong>8 Experts + 1 Shared</strong> ต่อ 1 Token ทำให้เรียกใช้พารามิเตอร์จริงแค่ <strong>3.8B จาก 25.2B</strong> — ได้ความฉลาดระดับ 26B ที่ความเร็วระดับ 4B!</li>
+          </ul>
+
+          <h3 id="ch3-long">3.4 ทริคระดับ Systems: รับมือ 128K–256K Context โดย RAM ไม่ระเบิด</h3>
+          <p>Full Attention ใช้เวลา <code>O(N²)</code> และกิน KV Cache มหาศาลที่ 256K tokens (หนังสือ 600 หน้า) Gemma 4 จึงแก้ด้วย 3 ชั้น:</p>
+          <ol>
+            <li><strong>สลับ Local (Sliding Window) กับ Global Attention:</strong> Local มองย้อนแค่ <code>512</code> (E2B/E4B) หรือ <code>1,024</code> tokens (รุ่นใหญ่) ด้วยขนาด KV Cache คงที่ สลับกับ Global ที่มองทั้งเล่มในอัตราส่วน <strong>4:1</strong> (E2B) หรือ <strong>5:1</strong> (รุ่นอื่น) โดยชั้นสุดท้ายเป็น Global เสมอ</li>
+            <li><strong>บีบอัด KV Cache แยกตามกลุ่มรุ่น:</strong> รุ่นใหญ่ (<code>12B</code>, <code>26B A4B</code>, <code>31B</code>) ใช้ <strong>Unified <code>K = V</code></strong> ในชั้น Global (ลด Global KV Cache ลง 50%!) คู่กับ Global Head 512 มิติ + GQA (<code>8:1</code> / <code>16:1</code>) ส่วนรุ่นมือถือ (<code>E2B</code>, <code>E4B</code>) ใช้ <strong>Cross-Layer KV Sharing</strong> รีใช้ KV Cache จากชั้นก่อนหน้าตลอด 20 ชั้นท้าย (E2B) และ 18 ชั้นท้าย (E4B)</li>
+            <li><strong>Proportional RoPE (<code>p-RoPE</code>, <code>p = 0.25</code>, <code>θ = 1,000,000</code>):</strong> หมุนแค่ 25% ของมิติเพื่อฝังตำแหน่ง ปล่อยอีก 75% ไม่หมุนเพื่อให้จำความหมายระยะไกลข้ามหนังสือ 600 หน้าได้คมกริบ</li>
+          </ol>
+
+          <div class="callout takeaway">
+            <p class="callout-title">Key Takeaway — บทที่ 3</p>
+            <p>Transformer Layers เปลี่ยน Vector ตายตัวให้เป็น Context-Aware Vectors ผ่าน Attention (คุยข้ามคำ) + FFN/MoE (คิดลึกในคำ) + Hybrid Local/Global Attention ที่ประหยัด KV Cache เมื่อ Vector ของ <strong>Token ตัวสุดท้าย</strong> ออกจากชั้น Global สุดท้าย มันก็พร้อมทายคำถัดไปในบทที่ 4</p>
+          </div>
+        </section>
+
+        <!-- ==================== CHAPTER 4 ==================== -->
+        <section id="ch4" class="chapter">
+          <span class="chapter-badge">บทที่ 4 / 5</span>
+          <h2>Sampling &amp; Decoding — ทายคำถัดไปและเร่งสปีด</h2>
+
+          <h3 id="ch4-sampling">4.1 จาก Hidden Vector สู่ 262,144 Logits, Softmax และ 3 ปุ่มคุมการสุ่ม</h3>
+          <p>
+            โมเดลส่ง Vector สุดท้ายเข้า <strong>Language Model Head (<code>lm_head</code>)</strong> (ซึ่งแชร์น้ำหนักกลับด้านกับ Embedding Table)
+            ได้คะแนนดิบ <strong>Logits</strong> ครบทั้ง <code>262,144</code> คำ แล้วบีบขอบกันเลขล้นด้วย <strong>Final Logit Softcapping</strong>:
+            <code>30.0 × tanh(logits / 30.0)</code> จากนั้นผ่าน <strong>Softmax</strong> พร้อม 3 ปุ่มควบคุมมาตรฐานของ Gemma 4:
+          </p>
+
+          <div class="table-wrapper" tabindex="0" role="region" aria-label="พารามิเตอร์ Sampling มาตรฐานของ Gemma 4">
+            <table>
+              <thead>
+                <tr>
+                  <th>พารามิเตอร์</th>
+                  <th>ค่าเริ่มต้น Gemma 4</th>
+                  <th>หน้าที่ (มุมมองโปรแกรมเมอร์)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th>Temperature (<code>temperature</code>)</th>
+                  <td><code>1.0</code></td>
+                  <td>หารคะแนนดิบก่อนเข้า Softmax: <code>T &lt; 1.0</code> ทำให้คมชัดแม่นยำ (โค้ด/Q&amp;A), <code>T &gt; 1.0</code> ทำให้หลากหลายสร้างสรรค์</td>
+                </tr>
+                <tr>
+                  <th>Top-K (<code>top_k</code>)</th>
+                  <td><code>64</code></td>
+                  <td>Hard Cutoff: เก็บไว้เฉพาะ 64 คำอันดับแรก ที่เหลืออีก 262,080 คำปัดเป็น 0 ทิ้งหมด</td>
+                </tr>
+                <tr>
+                  <th>Top-P / Nucleus (<code>top_p</code>)</th>
+                  <td><code>0.95</code></td>
+                  <td>Dynamic Cutoff: เก็บกลุ่มหัวแถวจนผลรวมความน่าจะเป็นแตะ 95% แล้วตัดหางคำประหลาดทิ้ง</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 id="ch4-mtp">4.2 เร่งสปีด ~3× ด้วย Multi-Token Prediction (MTP) &amp; Speculative Decoding</h3>
+          <p>
+            ลูป Autoregressive ปกติติดคอขวด Memory Bandwidth (1 Forward Pass ได้แค่ 1 Token) Gemma 4 จึงมาพร้อมตัวช่วย <strong>4-layer MTP Drafter</strong> (<code>-assistant</code>, ~76M พารามิเตอร์, 256 มิติบน E2B) ที่ต่อท่อตรงเข้าโมเดลหลัก 3 จุด:
+            <strong>แชร์ Embedding + Target Activations</strong>, <strong>แชร์ KV Cache</strong>, และ <strong>Clustered LM Head</strong> (ทายคลัสเตอร์คำก่อนคำนวณ logits)
+          </p>
+          <p>
+            ตัวช่วยจะร่างคำล่วงหน้า <code>N</code> คำ (เช่น 4 คำ) แล้วให้โมเดลหลักตรวจพร้อมกันใน <strong>1 Forward Pass</strong>:
+            ถ้าผ่านหมดได้ <strong><code>N + 1</code> คำในรอบเดียว</strong> (แถมโบนัส 1 คำ) ถ้าผิดที่คำที่ <code>k</code> โมเดลหลักเสียบคำที่ถูกแทนที่ <code>k</code> ทันที — <strong>คุณภาพเหมือนเดิม 100% แต่เร็วขึ้น ~3×!</strong>
+          </p>
+<pre><code># ตั้งค่า 4-layer MTP drafter ใน Hugging Face transformers
+assistant_model.generation_config.num_assistant_tokens = 4
+assistant_model.generation_config.num_assistant_tokens_schedule = "heuristic"  # ผ่านหมด +2, ผิด -1
+outputs = target_model.generate(**inputs, assistant_model=assistant_model, max_new_tokens=256)</code></pre>
+
+          <h3 id="ch4-diffusion">4.3 พลิกเกมด้วย Discrete Text Diffusion (<code>DiffusionGemma</code>)</h3>
+          <p>
+            <strong>DiffusionGemma 26B A4B</strong> ฉีกกรอบการเขียนซ้ายไปขวาด้วยการสร้าง <strong>ทั้งกระดานขนาด 256 tokens พร้อมกันแบบขนาน</strong> (ได้เฉลี่ย <strong>15–20 tokens ต่อ 1 Forward Pass</strong>!):
+          </p>
+          <ul>
+            <li><strong>Uniform State Diffusion + Bidirectional Canvas:</strong> อ่าน Prompt ด้วย Causal Attention แล้วสลับเป็น Bidirectional มองเห็นกันทั้งกระดาน 256 ช่องที่เริ่มจาก Token สุ่ม (ไม่ใช่ <code>[MASK]</code> แบบเก่า)</li>
+            <li><strong>Temperature Schedule (<code>0.80 → 0.40</code>) &amp; Entropy-Bounded Sampler (<code>0.10</code>):</strong> คำนวณ Shannon Entropy (มาตรวัดความลังเล) ของแต่ละช่อง ล็อกรับเฉพาะช่องที่มั่นใจพร้อมกันหลายช่อง และ <strong>Re-noise</strong> ช่องที่ยังลังเล</li>
+            <li><strong>แก้คำผิดย้อนหลังได้ (Self-Correction):</strong> เพราะทุกช่องแก้ไขได้ตลอด + มี <strong>Self-Conditioning</strong> จำความมั่นใจรอบก่อน หากคำข้างหลังโผล่มาขัดแย้ง (เช่น <code>▁over ▁the ▁world</code> โผล่ตามหลัง <code>▁known</code>) ระบบจะสั่ง Re-noise ช่องนั้นแล้วแก้ใหม่เป็น <code>▁famous</code> ได้เอง! และหยุดอัตโนมัติเมื่อ <code>H &lt; 0.005</code> (Early Stopping, สูงสุด 48 รอบ)</li>
+          </ul>
+        </section>
+
+        <!-- ==================== CHAPTER 5 ==================== -->
+        <section id="ch5" class="chapter">
+          <span class="chapter-badge">บทที่ 5 / 5</span>
+          <h2>Chat, Thinking &amp; Tools — ร้อยทุกอย่างเข้าด้วยกัน</h2>
+
+          <h3>5.1 ทำไมโมเดลถึง "ตอบคำถาม" แทนที่จะ "ถามต่อ"?</h3>
+          <p>
+            Base Model (<code>-pt</code>) จริง ๆ แล้วมักพิมพ์คำถามข้อต่อไปต่อจากคุณ! สิ่งที่เปลี่ยนมันให้เป็นผู้ช่วย (<code>-it</code>) คือ
+            <strong>Post-Training (SFT + RL)</strong> คู่กับ <strong>Chat Template</strong> ที่ใช้ Atomic Control Tokens จากบทที่ 1 มาขีดเส้นแบ่งบทบาทชัดเจน:
+          </p>
+<pre><code>&lt;|turn&gt;system
+&lt;|think|&gt;
+You are a helpful science tutor.&lt;turn|&gt;
+&lt;|turn&gt;user
+What is the water formula?&lt;turn|&gt;
+&lt;|turn&gt;model
+&lt;|channel&gt;thought
+The user is asking for the chemical formula of water (H2O)...&lt;channel|&gt;
+The chemical formula for water is **H₂O** (two hydrogen atoms bonded to one oxygen atom).&lt;turn|&gt;</code></pre>
+
+          <h3 id="ch5-think">5.2 ทำไม <code>&lt;|think|&gt;</code> ถึงทำให้ LLM ฉลาดขึ้น? (มุมมอง Compute-per-Token)</h3>
+          <p>
+            ใน 1 Forward Pass โมเดลมี <strong>งบการคำนวณคงที่</strong> (จำนวนเลเยอร์ตายตัว 35–60 ชั้น) การบังคับให้ตอบโจทย์ยาก ๆ ทันทีใน Token แรกคือการบังคับให้เดาในรอบเดียว
+            แต่พอเปิด <code>&lt;|think|&gt;</code> โมเดลจะทดความคิดลงช่อง <code>&lt;|channel&gt;thought ... &lt;channel|&gt;</code> ซึ่งทุก Token ที่เขียนจะถูกป้อนวนกลับเข้า Context Window ให้ Self-Attention ในก้าวถัดไปอ่านทวน ตรวจสอบ และจับผิดตัวเองได้!
+            *(และในแชตหลายเทิร์น <code>processor.parse_response()</code> จะช่วยตัดบล็อก thought เก่า ๆ ออกให้อัตโนมัติเพื่อประหยัด Context)*
+          </p>
+          <p>
+            เช่นเดียวกันกับ <strong>Tool Calling</strong>: เมื่อประกาศเครื่องมือใน <code>&lt;|tool&gt;...&lt;tool|&gt;</code> โมเดลจะพ่น <code>&lt;|tool_call&gt;</code> (คั่น String ด้วย <code>&lt;|"|&gt;</code>) แล้วหยุดรอที่ <code>&lt;|tool_response&gt;</code> ให้โค้ดเรารันฟังก์ชันจริงแล้วส่งผลลัพธ์กลับไปสรุปตอบผู้ใช้
+          </p>
+
+          <h3 id="ch5-python">5.3 ลองรันดูทุกขั้นตอนด้วยตัวเองใน Python</h3>
+<pre><code>import torch
+from transformers import AutoModelForMultimodalLM, AutoProcessor, TextStreamer
+
+MODEL_ID = "google/gemma-4-E2B-it"
+processor = AutoProcessor.from_pretrained(MODEL_ID)
+model = AutoModelForMultimodalLM.from_pretrained(MODEL_ID, dtype="auto", device_map="auto")
+streamer = TextStreamer(processor)
+
+# 1. สร้าง Chat Prompt พร้อมเปิดโหมดคิดวิเคราะห์ &lt;|think|&gt;
+messages = [{"role": "user", "content": "Why does ice float on liquid water?"}]
+raw_prompt = processor.apply_chat_template(
+    messages, tokenize=False, add_generation_prompt=True, enable_thinking=True
+)
+
+# 2. ด่าน 1: Tokenization (262,144 vocab)
+inputs = processor(text=raw_prompt, return_tensors="pt").to(model.device)
+input_ids = inputs["input_ids"][0]
+for tid in input_ids[:12]:
+    print(f"ID {int(tid):&gt;6} -&gt; {repr(processor.decode([tid]))}")
+
+# 3. ด่าน 2-5: Autoregressive Loop (temperature=1.0, top_k=64, top_p=0.95)
+outputs = model.generate(
+    **inputs, streamer=streamer, max_new_tokens=1024,
+    do_sample=True, temperature=1.0, top_k=64, top_p=0.95,
+)
+
+# 4. แยกช่องความคิด &lt;|channel&gt;thought ออกจากคำตอบสุดท้าย
+generated_text = processor.decode(outputs[0][len(input_ids):], skip_special_tokens=False)
+parsed = processor.parse_response(generated_text, prefix="")
+print("\n=== Thinking ===\n", parsed.get("thinking", "(Disabled)"))
+print("\n=== Answer ===\n", parsed["content"])</code></pre>
+
+          <div class="callout takeaway">
+            <p class="callout-title">สรุปรวมทั้งเล่ม</p>
+            <p>
+              <strong>Tokenization</strong> (262K vocab + 256 byte fallback) →
+              <strong>Embeddings</strong> (O(1) lookup + Multimodal Soft Tokens + PLE) →
+              <strong>Transformer Layers</strong> (Causal Attention + GeGLU/MoE + Hybrid Local/Global KV) →
+              <strong>Sampling</strong> (Logits → Softmax → Temp/Top-K/Top-P + MTP / DiffusionGemma) →
+              <strong>Chat, Thinking &amp; Tools</strong> (Control Tokens + Scratchpad Compute)
+              — ทั้งหมดทำงานประสานกันในเสี้ยววินาทีเพื่อสร้างคำตอบตรงหน้าคุณครับ
+            </p>
+          </div>
+        </section>
+
+        <footer class="book-footer">
+          สร้างและเรียบเรียงเพื่อการเรียนรู้จากพื้นฐาน · อ้างอิงเนื้อหาจาก <a href="https://gemma.ai/learn/how-llms-work/" target="_blank" rel="noopener">Gemma Docs: How LLMs work</a> · ไฟล์ Markdown ต้นฉบับอยู่ในโฟลเดอร์เดียวกัน
+        </footer>
+      </article>
+    </main>
+  </div>
+
+  <script src="./book-canvas.js"></script>
+</body>
+</html>

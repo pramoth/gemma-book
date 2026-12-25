@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 550" width="1120" height="550">
+  <defs>
+    <style>
+      .bg { fill: #F8FAFC; }
+      .card { fill: #FFFFFF; stroke: #E2E8F0; stroke-width: 1.5; }
+      .title { font-family: "Thonburi", "Sukhumvit Set", -apple-system, BlinkMacSystemFont, sans-serif; font-size: 22px; font-weight: 700; fill: #0F172A; }
+      .subtitle { font-family: "Thonburi", "Sukhumvit Set", -apple-system, BlinkMacSystemFont, sans-serif; font-size: 13.5px; fill: #475569; }
+      .card-title { font-family: "Thonburi", "Sukhumvit Set", -apple-system, BlinkMacSystemFont, sans-serif; font-size: 16px; font-weight: 700; fill: #1E293B; }
+      .label { font-family: "Thonburi", "Sukhumvit Set", -apple-system, BlinkMacSystemFont, sans-serif; font-size: 13px; fill: #334155; }
+      .label-bold { font-family: "Thonburi", "Sukhumvit Set", -apple-system, BlinkMacSystemFont, sans-serif; font-size: 13.5px; font-weight: 700; }
+      .mono { font-family: "JetBrains Mono", "SF Mono", Menlo, monospace; font-size: 12.5px; }
+      .axis-num { font-family: "JetBrains Mono", "SF Mono", Menlo, monospace; font-size: 11px; fill: #94A3B8; }
+      .grid { stroke: #F1F5F9; stroke-width: 1; }
+      .axis { stroke: #94A3B8; stroke-width: 1.5; }
+      .callout { fill: #F1F5F9; stroke: #CBD5E1; stroke-width: 1; }
+    </style>
+
+    <!-- Arrowhead markers -->
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrow-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#EA580C"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#16A34A"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#7C3AED"/>
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"/>
+    </marker>
+    <marker id="arrow-axis" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#94A3B8"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1120" height="550" rx="14" class="bg"/>
+
+  <!-- Main Header -->
+  <text x="30" y="38" class="title">ความยาวของเวกเตอร์ (L2 Norm) &amp; Cosine Similarity</text>
+  <text x="30" y="62" class="subtitle">ทำไม math.sqrt(sum(x * x for x in a)) ถึงคือความยาว และทำไมต้องหารด้วยความยาวก่อนเทียบความหมาย</text>
+
+  <!-- ==================== LEFT PANEL: PYTHAGORAS / L2 NORM ==================== -->
+  <rect x="24" y="80" width="526" height="446" rx="12" class="card"/>
+  <text x="44" y="110" class="card-title">1. ความยาวเวกเตอร์ = พีทาโกรัส (L2 Norm)</text>
+
+  <!-- Grid (Origin at 96, 404; scale = 32 px/unit; x: 0..8, y: 0..8) -->
+  <g>
+    <!-- Vertical grid lines -->
+    <line x1="160" y1="140" x2="160" y2="404" class="grid"/>
+    <line x1="224" y1="140" x2="224" y2="404" class="grid"/>
+    <line x1="288" y1="140" x2="288" y2="404" class="grid"/>
+    <line x1="352" y1="140" x2="352" y2="404" class="grid"/>
+    <!-- Horizontal grid lines -->
+    <line x1="96" y1="340" x2="375" y2="340" class="grid"/>
+    <line x1="96" y1="276" x2="375" y2="276" class="grid"/>
+    <line x1="96" y1="212" x2="375" y2="212" class="grid"/>
+    <line x1="96" y1="148" x2="375" y2="148" class="grid"/>
+  </g>
+
+  <!-- Axes -->
+  <line x1="96" y1="404" x2="386" y2="404" class="axis" marker-end="url(#arrow-axis)"/>
+  <line x1="96" y1="404" x2="96" y2="132" class="axis" marker-end="url(#arrow-axis)"/>
+  <text x="392" y="408" class="axis-num">X</text>
+  <text x="92" y="124" class="axis-num">Y</text>
+
+  <!-- Axis ticks -->
+  <text x="82" y="418" class="axis-num">0</text>
+  <text x="157" y="420" class="axis-num">2</text>
+  <text x="188" y="420" class="axis-num" style="fill:#2563EB;font-weight:700;">3</text>
+  <text x="221" y="420" class="axis-num">4</text>
+  <text x="285" y="420" class="axis-num" style="fill:#EA580C;font-weight:700;">6</text>
+  <text x="349" y="420" class="axis-num">8</text>
+
+  <text x="76" y="344" class="axis-num">2</text>
+  <text x="76" y="280" class="axis-num" style="fill:#2563EB;font-weight:700;">4</text>
+  <text x="76" y="216" class="axis-num">6</text>
+  <text x="76" y="152" class="axis-num" style="fill:#EA580C;font-weight:700;">8</text>
+
+  <!-- Right triangle dashed legs for a = (3, 4) -> pixel (192, 276) -->
+  <line x1="96" y1="404" x2="192" y2="404" stroke="#2563EB" stroke-width="2" stroke-dasharray="5,4"/>
+  <line x1="192" y1="404" x2="192" y2="276" stroke="#2563EB" stroke-width="2" stroke-dasharray="5,4"/>
+  <!-- Right angle symbol at (192, 404) -->
+  <polyline points="180,404 180,392 192,392" fill="none" stroke="#2563EB" stroke-width="1.5"/>
+
+  <!-- Triangle leg labels -->
+  <text x="132" y="396" class="mono" style="fill:#2563EB;font-weight:700;">x = 3</text>
+  <text x="200" y="346" class="mono" style="fill:#2563EB;font-weight:700;">y = 4</text>
+
+  <!-- Dashed guides for b = (6, 8) -> pixel (288, 148) -->
+  <line x1="288" y1="404" x2="288" y2="148" stroke="#FDBA74" stroke-width="1.5" stroke-dasharray="4,4"/>
+  <line x1="96" y1="148" x2="288" y2="148" stroke="#FDBA74" stroke-width="1.5" stroke-dasharray="4,4"/>
+
+  <!-- Vector b = [6, 8] (drawn first, orange) -->
+  <line x1="96" y1="404" x2="285" y2="152" stroke="#EA580C" stroke-width="3.2" marker-end="url(#arrow-orange)"/>
+  <circle cx="288" cy="148" r="4" fill="#EA580C"/>
+
+  <!-- Vector a = [3, 4] (drawn on top, blue) -->
+  <line x1="96" y1="404" x2="189" y2="280" stroke="#2563EB" stroke-width="4" marker-end="url(#arrow-blue)"/>
+  <circle cx="192" cy="276" r="4.5" fill="#2563EB"/>
+
+  <!-- Vector b callout -->
+  <rect x="304" y="138" width="224" height="62" rx="8" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.2"/>
+  <text x="316" y="160" class="label-bold" style="fill:#C2410C;">b = [6, 8]</text>
+  <text x="316" y="182" class="mono" style="fill:#9A3412;">||b|| = √(6² + 8²) = 10</text>
+
+  <!-- Vector a callout -->
+  <rect x="304" y="252" width="224" height="62" rx="8" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.2"/>
+  <text x="316" y="274" class="label-bold" style="fill:#1D4ED8;">a = [3, 4]</text>
+  <text x="316" y="296" class="mono" style="fill:#1E40AF;">||a|| = √(3² + 4²) = 5</text>
+  <line x1="198" y1="276" x2="304" y2="276" stroke="#93C5FD" stroke-width="1.2" stroke-dasharray="3,3"/>
+
+  <!-- Bottom Callout Left -->
+  <rect x="42" y="438" width="490" height="72" rx="8" class="callout"/>
+  <text x="58" y="462" class="label-bold" style="fill:#0F172A;">a กับ b ชี้ทิศเดียวกันเป๊ะ แค่ b ยาวเป็น 2 เท่า</text>
+  <text x="58" y="486" class="mono" style="fill:#334155;">cos(a, b) = dot(a,b) / (||a|| × ||b||) = 50 / (5 × 10) = 1.0</text>
+
+  <!-- ==================== RIGHT PANEL: UNIT CIRCLE & ANGLES ==================== -->
+  <rect x="570" y="80" width="526" height="446" rx="12" class="card"/>
+  <text x="590" y="110" class="card-title">2. หลังหารความยาว (Normalize) = เทียบแค่มุม θ</text>
+
+  <!-- Unit Circle centered at (832, 290), r = 108 -->
+  <circle cx="832" cy="290" r="108" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.8" stroke-dasharray="6,4"/>
+  <text x="880" y="396" class="axis-num" style="fill:#64748B;">วงกลมรัศมี = 1.0</text>
+
+  <!-- Light cross axes -->
+  <line x1="686" y1="290" x2="980" y2="290" stroke="#E2E8F0" stroke-width="1.2"/>
+  <line x1="832" y1="150" x2="832" y2="418" stroke="#E2E8F0" stroke-width="1.2"/>
+
+  <!-- Right-angle marker between cat (0 deg) and toaster (90 deg) -->
+  <polyline points="832,276 846,276 846,290" fill="none" stroke="#7C3AED" stroke-width="1.5"/>
+
+  <!-- Small angle arc for kitten (28 deg) -->
+  <path d="M 874 290 A 42 42 0 0 0 869 270" fill="none" stroke="#16A34A" stroke-width="2"/>
+  <text x="878" y="280" class="mono" style="fill:#16A34A;font-weight:700;">θ เล็ก</text>
+
+  <!-- Reference vector: cat (0 deg -> 940, 290) -->
+  <line x1="832" y1="290" x2="935" y2="290" stroke="#2563EB" stroke-width="3.5" marker-end="url(#arrow-blue)"/>
+  <rect x="948" y="274" width="118" height="32" rx="6" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1"/>
+  <text x="960" y="294" class="label-bold" style="fill:#1D4ED8;">▁cat (อ้างอิง)</text>
+
+  <!-- Similar vector: kitten (28 deg -> cos=0.883, sin=0.469 -> 832+95=927, 290-51=239) -->
+  <line x1="832" y1="290" x2="923" y2="241" stroke="#16A34A" stroke-width="3.5" marker-end="url(#arrow-green)"/>
+  <rect x="936" y="198" width="144" height="52" rx="6" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1"/>
+  <text x="948" y="218" class="label-bold" style="fill:#15803D;">▁kitten</text>
+  <text x="948" y="238" class="mono" style="fill:#166534;">cos ≈ +0.9 (คล้าย)</text>
+
+  <!-- Orthogonal vector: toaster (90 deg -> 832, 182) -->
+  <line x1="832" y1="290" x2="832" y2="187" stroke="#7C3AED" stroke-width="3.5" marker-end="url(#arrow-purple)"/>
+  <rect x="752" y="126" width="164" height="48" rx="6" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1"/>
+  <text x="764" y="146" class="label-bold" style="fill:#6D28D9;">▁toaster (ตั้งฉาก 90°)</text>
+  <text x="764" y="165" class="mono" style="fill:#5B21B6;">cos = 0.0 (ไม่เกี่ยว)</text>
+
+  <!-- Opposite vector (180 deg -> 724, 290) -->
+  <line x1="832" y1="290" x2="729" y2="290" stroke="#DC2626" stroke-width="3.5" marker-end="url(#arrow-red)"/>
+  <rect x="588" y="264" width="124" height="52" rx="6" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1"/>
+  <text x="600" y="284" class="label-bold" style="fill:#B91C1C;">คนละขั้ว (180°)</text>
+  <text x="600" y="304" class="mono" style="fill:#991B1B;">cos = -1.0</text>
+
+  <!-- Center dot -->
+  <circle cx="832" cy="290" r="4.5" fill="#0F172A"/>
+
+  <!-- Bottom Callout Right -->
+  <rect x="588" y="438" width="490" height="72" rx="8" class="callout"/>
+  <text x="604" y="462" class="label-bold" style="fill:#0F172A;">ใน Gemma 4 E2B ใช้สูตรเดิมเป๊ะ แค่ขยายจาก 2 แกน → 1,536 แกน!</text>
+  <text x="604" y="486" class="mono" style="fill:#334155;">len_a = math.sqrt(sum(x * x for x in a))  # L2 Norm</text>
+</svg>
