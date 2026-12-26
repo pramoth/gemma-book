@@ -139,8 +139,102 @@ hidden_state = hidden_state + injected                # บวกเพิ่ม
 
 ---
 
-### Q2: ตาราง Embedding เปลี่ยนแปลงค่าระหว่างที่เราแชตกับโมเดลไหม?
-**ตอบ:** **ไม่เปลี่ยนครับ** ตาราง `embedding_table` เป็นค่าคงที่ (read-only weights) ที่ถูก freeze ไว้ตั้งแต่ตอนเทรนเสร็จ ทุกครั้งที่คุณพิมพ์คำว่า `"bank"` ด่านที่ 2 จะคืน **Vector ชุดเดิมเป๊ะทุกครั้ง** ไม่ว่าคุณจะหมายถึง *"ธนาคาร"* หรือ *"ริมตลิ่ง"*
+### Q2: ตาราง Embedding เปลี่ยนแปลงค่าระหว่างที่เราแชตกับโมเดลไหม? (Training vs. Inference)
+**ตอบ:** **ไม่เปลี่ยนครับ** ตลอดทั้ง 5 บทในหนังสือเล่มนี้เรากำลังพูดถึงตอน **Inference (ตอนรันใช้งานจริง)** ซึ่งก้อนน้ำหนักทั้งหมด (`embed_tokens`, `embed_tokens_per_layer`, และ Weights ของทั้ง 35 Layers) ถูกเทรนและ **Freeze เป็นไฟล์ Read-Only** เสร็จตั้งแต่ตอน Training แล้ว (วันแรกที่เริ่มเทรนค่าพวกนี้เริ่มจากตัวเลขสุ่ม แล้วค่อย ๆ ถูกปรับจูนจนฉลาด) ดังนั้นทุกครั้งที่คุณพิมพ์ `"bank"` ด่านที่ 2 จะคืน Vector ตั้งต้นชุดเดิมเป๊ะทุกครั้ง
+
+---
+
+### Q3: "35 Layers" คืออะไร? สัมพันธ์ยังไงกับ `262,144` ใน PLE? แล้ววิ่งครบทุก Layer ไหม?
+**ตอบ:** **"35 Layers" คือ `for` loop 35 รอบ (สายพาน 35 สถานี)** ที่ทำงานต่อกันเป็นชั้น ๆ โดย **วิ่งครบทั้ง 35 Layers เสมอ (100% ไม่มีข้าม)**
+
+ความสัมพันธ์กับ `262,144` คือ **Shape ของตาราง 3D Array**:
+- **แบบไม่มี PLE (เช่น 31B, Llama, GPT):** มีตาราง 2D แค่หน้าประตู `embed_tokens` ขนาด `[262_144, d_model]` เปิดครั้งเดียวตอนเริ่มแล้ววิ่งผ่านทุก Layer ล้วน ๆ
+- **แบบมี PLE (E2B):** มีตารางเสริม 3D `embed_tokens_per_layer` ขนาด **`[262_144 คำ, 35 ชั้น, 256 มิติ]`** (~4.7 GB)
+  - นึกภาพ **ตู้เอกสาร 262,144 ลิ้นชัก** (1 ลิ้นชักต่อ 1 Token ID เช่น `#5866` ของ `▁cat`) ในแต่ละลิ้นชักมีโพยย่อย 35 ใบแยกไว้ให้ครบทั้ง 35 ชั้น
+  - สิ่งที่ **"ไม่ได้ใช้ทั้งหมด"** ไม่ใช่ Layer แต่คือ **แถวของคำศัพท์** — ตาราง PLE 4.7 GB นอนรออยู่ใน Flash Storage ได้เลย เวลา Prompt มีคำว่า `▁cat` (`#5866`) แค่ดึงแถว `#5866` ขึ้นมาแถวเดียว (~18 KB) แล้วค่อยหยิบโพยใบที่ `l` มาใช้ครบทั้ง 35 Layers!
+
+---
+
+### Q4: โมเดลประมวลผลทีละคำ หรือพร้อมกัน? ขอดูโค้ดเต็มเทียบ "ไม่มี PLE" กับ "มี PLE"
+**ตอบ:** แบ่งเป็น 2 จังหวะครับ:
+- **Prefill (ขาอ่าน Prompt):** ประมวลผล **พร้อมกันทุก Token รวดเดียว** (`shape [N, d_model]`) เพื่อให้ GPU คูณเมทริกซ์ขนานและทำ Attention คุยข้ามคำได้
+- **Decode (ขาพิมพ์คำตอบ):** ประมวลผล **ทีละ 1 Token** (`shape [1, d_model]`) โดยแวะอ่านคำเก่าจาก `kv_cache`
+
+**แบบที่ 1: ไม่มี PLE (เช่น Gemma 4 31B — 60 Layers, `d_model = 5376`)**
+```python
+# 1. PREFILL (อ่าน Prompt 7 คำพร้อมกัน)
+prompt_ids = [818, 5866, 2838, 580, 506, 1756, 236761]
+hidden = embed_tokens[prompt_ids]                          # [7, 5376]
+
+for l in range(60):                                        # วิ่งครบ 60 ชั้น
+    hidden = layers[l].attention(hidden, kv_cache[l])      # [7, 5376] + เซฟ K,V ลง cache
+    hidden = layers[l].ffn(hidden)                         # [7, 5376]
+
+next_id = sample(lm_head(hidden[-1]))                      # ใช้แถวสุดท้ายทายคำแรก
+
+# 2. DECODE (พิมพ์คำตอบทีละ 1 คำ)
+while next_id != TURN_END_ID:
+    hidden = embed_tokens[[next_id]]                       # [1, 5376]
+    for l in range(60):
+        hidden = layers[l].attention(hidden, kv_cache[l])
+        hidden = layers[l].ffn(hidden)
+    next_id = sample(lm_head(hidden[-1]))
+```
+
+**แบบที่ 2: มี PLE (เช่น Gemma 4 E2B — 35 Layers, `d_model = 1536`, `d_ple = 256`)**
+```python
+# 1. PREFILL (อ่าน Prompt 7 คำพร้อมกัน)
+hidden  = embed_tokens[prompt_ids]                         # [7, 1536] (VRAM)
+ple_all = embed_tokens_per_layer[prompt_ids]               # [7, 35, 256] (ดึงแค่ 7 แถวจาก Flash!)
+
+for l in range(35):                                        # วิ่งครบ 35 ชั้น
+    hidden = layers[l].attention(hidden, kv_cache[l])
+    hidden = layers[l].ffn(hidden)
+
+    # วงจรฉีดโพย PLE เฉพาะของชั้น l
+    gate     = gelu(layers[l].per_layer_input_gate(hidden))# [7, 256]
+    selected = gate * ple_all[:, l, :]                     # [7, 256] คูณทีละช่อง
+    injected = norm(layers[l].per_layer_projection(selected))  # [7, 1536]
+    hidden   = hidden + injected                           # [7, 1536]
+
+next_id = sample(lm_head(hidden[-1]))
+
+# 2. DECODE (พิมพ์คำตอบทีละ 1 คำ)
+while next_id != TURN_END_ID:
+    hidden  = embed_tokens[[next_id]]                      # [1, 1536]
+    ple_one = embed_tokens_per_layer[[next_id]]            # [1, 35, 256] (~18 KB จาก Flash!)
+    for l in range(35):
+        hidden = layers[l].attention(hidden, kv_cache[l])
+        hidden = layers[l].ffn(hidden)
+        gate     = gelu(layers[l].per_layer_input_gate(hidden))
+        selected = gate * ple_one[:, l, :]
+        injected = norm(layers[l].per_layer_projection(selected))
+        hidden   = hidden + injected
+    next_id = sample(lm_head(hidden[-1]))
+```
+
+---
+
+### Q5: ในโค้ดข้างบน `embed_tokens[prompt_ids]` ทำไมเอา Array ไปเป็น Index ได้?
+**ตอบ:** ใน Python `list` ธรรมดาทำไม่ได้ครับ แต่ใน **PyTorch (`torch.Tensor`) / NumPy** รองรับ **Fancy Indexing (Gather)** — `embed_tokens[prompt_ids]` มีความหมายเหมือน `[embed_tokens[tid] for tid in prompt_ids]` แต่วิ่งดึงหลายแถวพร้อมกันแบบขนานบน GPU! และที่ตอน Decode เขียนวงเล็บซ้อน `embed_tokens[[next_id]]` เพื่อให้ได้ 2D shape `[1, 1536]` ตรงกับตอน Prefill (`[7, 1536]`) จะได้ส่งเข้า `layers[l]` เดิมได้ทันที
+
+---
+
+### Q6: แกะวงจร PLE 4 บรรทัด: `per_layer_input_gate`, `gelu`, `gate * ple_all[:, l, :]`, `per_layer_projection`, และ `norm` ทำอะไรกันแน่?
+**ตอบ:** เพราะโพย `ple` (`256` ช่อง) เป็นข้อมูลตายตัว (ยังไม่รู้ว่า `"bank"` ในประโยคนี้หมายถึงธนาคารหรือตลิ่ง) เราจึงต้องให้บริบทปัจจุบัน (`hidden`) เป็นคนเปิด-ปิดวาล์วคัดกรองทีละขั้นตอน:
+1. **`per_layer_input_gate(hidden)`:** Linear Layer ขนาด `[1536, 256]` ย่อบริบท `1,536` มิติลงมาเป็นคะแนนวาล์ว `256` ช่อง (มีทั้งบวกและลบ)
+2. **`gelu(...)`:** Activation Function ที่ทำหน้าที่เป็นวาล์วแบบนุ่มนวล — เลขบวกปล่อยผ่าน (เปิดวาล์ว), เลขลบเยอะ ๆ บีบให้เป็น `0.0` (ปิดวาล์วทิ้ง ไม่ให้กลับเครื่องหมายข้อมูล)
+3. **`gate * ple_all[:, l, :]`:** `ple_all[:, l, :]` คือ slicing เอาทุกคำ, ฟิกซ์เฉพาะชั้น `l`, เอาครบ 256 ช่อง (ยุบจาก `[7, 35, 256]` เหลือ `[7, 256]`) ส่วนเครื่องหมาย `*` คือ **Operator Overloading (`__mul__`)** ของ PyTorch ที่คูณทีละช่องที่ index `[i][j]` ตรงกัน (Element-wise; ถ้าคูณเมทริกซ์ใน Python จะใช้ `@` แทน)
+4. **`per_layer_projection(selected)`:** Linear Layer ขนาด `[256, 1536]` ขยายกลับเป็น `1,536` มิติให้บวกเข้าท่อหลัก `hidden` ได้
+5. **`norm(...)` (`RMSNorm`):** ทำหน้าที่เหมือน Auto-Gain Control ปรับระดับความแรงของเวกเตอร์ให้นิ่ง (`rms = sqrt(sum(x*x)/len + 1e-6)`) ก่อนบวกเข้า `hidden` เพื่อไม่ให้ข้อมูล PLE ไปกลบ `hidden` หรือบวมทะลุเพดานเมื่อวนครบ 35 Layers
+
+---
+
+### Q7: บรรทัดสุดท้าย `sample(lm_head(hidden[-1]))` ทำงานยังไง?
+**ตอบ:** แกะจากข้างในออกมาข้างนอก:
+1. **`hidden[-1]`** (`[7, 1536] → [1536]`): หยิบเฉพาะ **แถวสุดท้าย** (คำสุดท้ายของ Prompt) เพราะมีแค่คำสุดท้ายเท่านั้นที่ผ่าน Causal Attention มองย้อนไปอ่านครบทั้งประโยคเพื่อเตรียมทายคำถัดไป
+2. **`lm_head(...)`** (`[1536] → [262_144]`): คูณเมทริกซ์เทียบกับคำศัพท์ทุกคำในพจนานุกรม (แชร์น้ำหนักกลับด้านกับ `embed_tokens`) ได้คะแนนดิบ `logits` ครบ `262,144` ช่อง
+3. **`sample(...)`** (`[262_144] → int`): ทำ Softcapping → Softmax + Temperature → กรอง Top-K / Top-P → สุ่มผู้ชนะออกมา **1 Token ID (`next_id`)** เพื่อพิมพ์โชว์และส่งวนเข้าลูป Decode รอบถัดไป!
 
 ---
 

@@ -45,6 +45,7 @@
               <li><a class="toc-sublink" href="#ch2-cosine">Cosine Similarity (Canvas)</a></li>
               <li><a class="toc-sublink" href="#ch2-vector3d">เวกเตอร์ 3 มิติหมุนได้ (3D)</a></li>
               <li><a class="toc-sublink" href="#ch2-ple">Multimodal &amp; PLE บนมือถือ</a></li>
+              <li><a class="toc-sublink" href="#ch2-qa">Q&amp;A เจาะลึก (PLE &amp; โค้ดเต็ม)</a></li>
             </ul>
           </li>
           <li class="toc-chapter">
@@ -465,6 +466,84 @@ def cosine_similarity(a: list[float], b: list[float]) -&gt; float:
 selected = gate * ple[l]                              # คูณทีละช่องคัดเฉพาะฟีเจอร์ที่ต้องใช้
 injected = post_per_layer_input_norm(per_layer_projection(selected))
 hidden_state = hidden_state + injected                # บวกเพิ่มเข้า Residual Stream</code></pre>
+
+          <div id="ch2-qa" class="qa-section">
+            <h3>2.5 ช่วง Q&amp;A เจาะลึก (35 Layers, PLE, Prefill vs. Decode &amp; แกะโค้ดทีละบรรทัด)</h3>
+
+            <div class="qa-card">
+              <p class="qa-q">Q1: ตอนนี้เราพูดถึง Training หรือ Inference? แล้ว <code>embed_tokens</code> คือน้ำหนักที่เทรนมาแล้วใช่ไหม?</p>
+              <p><strong>ตอน Inference (ตอนรันใช้งานจริง) ล้วน ๆ ครับ!</strong> ก้อนน้ำหนักทั้งหมดในไฟล์โมเดล (<code>embed_tokens</code>, ตู้เอกสาร PLE <code>embed_tokens_per_layer</code>, และ Weights ของทั้ง 35 Layers) เริ่มจากค่าสุ่มในวันแรกที่ Google เทรน แล้วถูกปรับจูนจนฉลาดและ <strong>Freeze เป็นไฟล์ Read-Only</strong> เสร็จเรียบร้อยแล้ว ตอนเราแชตกับโมเดลคือการเปิดอ่านมาคำนวณไปข้างหน้า (Forward Pass) อย่างเดียว</p>
+            </div>
+
+            <div class="qa-card">
+              <p class="qa-q">Q2: "35 Layers" คืออะไร? สัมพันธ์ยังไงกับ <code>262,144</code> ใน PLE? แล้ววิ่งครบทุก Layer ไหม?</p>
+              <p><strong>"35 Layers" คือ <code>for</code> loop 35 รอบ (สายพาน 35 สถานี)</strong> และ <strong>วิ่งครบทั้ง 35 Layers เสมอ (100% ไม่มีข้าม)</strong></p>
+              <p>ความสัมพันธ์กับ <code>262,144</code> คือขนาดของ 3D Array <code>embed_tokens_per_layer</code> ที่มี shape <strong><code>[262_144 คำ, 35 ชั้น, 256 มิติ]</code></strong> (~4.7 GB) — ให้มองเป็น <strong>ตู้เอกสาร 262,144 ลิ้นชัก</strong> (1 ลิ้นชักต่อ 1 Token ID เช่น <code>#5866</code> ของ <code>▁cat</code>) ข้างในมีโพยย่อย 35 ใบแยกให้ครบทั้ง 35 ชั้น สิ่งที่ "ไม่ได้ใช้ทั้งหมด" ไม่ใช่ Layer แต่คือ <strong>แถวของคำศัพท์</strong>: ตาราง PLE นอนรอใน Flash Storage ได้เลย แค่ดึงแถวของคำที่โผล่ใน Prompt ขึ้นมา (~18 KB ต่อคำ) แล้วทยอยหยิบใช้ครบทั้ง 35 ชั้น</p>
+            </div>
+
+            <div class="qa-card">
+              <p class="qa-q">Q3: โมเดลประมวลผลทีละคำ หรือพร้อมกัน? ขอดูโค้ดเต็มเทียบ "ไม่มี PLE" กับ "มี PLE"</p>
+              <p>แบ่งเป็น 2 จังหวะ: <strong>Prefill (ขาอ่าน Prompt)</strong> ประมวลผล <strong>พร้อมกันทุก Token รวดเดียว</strong> (<code>[N, d_model]</code>) ส่วน <strong>Decode (ขาพิมพ์คำตอบ)</strong> ประมวลผล <strong>ทีละ 1 Token</strong> (<code>[1, d_model]</code>) โดยแวะอ่านคำเก่าจาก <code>kv_cache</code>:</p>
+<pre><code># === แบบที่ 1: ไม่มี PLE (เช่น Gemma 4 31B — 60 Layers, d_model = 5376) ===
+prompt_ids = [818, 5866, 2838, 580, 506, 1756, 236761]
+hidden = embed_tokens[prompt_ids]                          # [7, 5376] Prefill พร้อมกัน 7 คำ
+for l in range(60):
+    hidden = layers[l].attention(hidden, kv_cache[l])      # [7, 5376] + เซฟ K,V ลง cache
+    hidden = layers[l].ffn(hidden)                         # [7, 5376]
+next_id = sample(lm_head(hidden[-1]))                      # ใช้แถวสุดท้ายทายคำแรก
+
+while next_id != TURN_END_ID:                              # Decode ทีละ 1 คำ
+    hidden = embed_tokens[[next_id]]                       # [1, 5376]
+    for l in range(60):
+        hidden = layers[l].attention(hidden, kv_cache[l])
+        hidden = layers[l].ffn(hidden)
+    next_id = sample(lm_head(hidden[-1]))</code></pre>
+<pre><code># === แบบที่ 2: มี PLE (เช่น Gemma 4 E2B — 35 Layers, d_model = 1536, d_ple = 256) ===
+hidden  = embed_tokens[prompt_ids]                         # [7, 1536] (VRAM)
+ple_all = embed_tokens_per_layer[prompt_ids]               # [7, 35, 256] ดึงแค่ 7 แถวจาก Flash!
+for l in range(35):
+    hidden = layers[l].attention(hidden, kv_cache[l])
+    hidden = layers[l].ffn(hidden)
+    gate     = gelu(layers[l].per_layer_input_gate(hidden))# [7, 256]  &lt;&lt;&lt; PLE
+    selected = gate * ple_all[:, l, :]                     # [7, 256]  &lt;&lt;&lt; PLE
+    injected = norm(layers[l].per_layer_projection(selected))  # [7, 1536] &lt;&lt;&lt; PLE
+    hidden   = hidden + injected                           # [7, 1536] &lt;&lt;&lt; PLE
+next_id = sample(lm_head(hidden[-1]))
+
+while next_id != TURN_END_ID:                              # Decode ทีละ 1 คำ
+    hidden  = embed_tokens[[next_id]]                      # [1, 1536]
+    ple_one = embed_tokens_per_layer[[next_id]]            # [1, 35, 256] (~18 KB จาก Flash!)
+    for l in range(35):
+        hidden = layers[l].attention(hidden, kv_cache[l])
+        hidden = layers[l].ffn(hidden)
+        gate     = gelu(layers[l].per_layer_input_gate(hidden))
+        selected = gate * ple_one[:, l, :]
+        injected = norm(layers[l].per_layer_projection(selected))
+        hidden   = hidden + injected
+    next_id = sample(lm_head(hidden[-1]))</code></pre>
+            </div>
+
+            <div class="qa-card">
+              <p class="qa-q">Q4: <code>embed_tokens[prompt_ids]</code> ทำไมเอา Array ไปเป็น Index ได้?</p>
+              <p>ใน Python <code>list</code> ธรรมดาทำไม่ได้ครับ แต่ใน <strong>PyTorch / NumPy</strong> รองรับ <strong>Fancy Indexing (Gather)</strong> — ความหมายเหมือน <code>[embed_tokens[tid] for tid in prompt_ids]</code> แต่วิ่งดึงหลายแถวพร้อมกันแบบขนานบน GPU ส่วนตอน Decode ที่เขียนวงเล็บซ้อน <code>embed_tokens[[next_id]]</code> ก็เพื่อให้ได้ 2D shape <code>[1, 1536]</code> ตรงกับตอน Prefill (<code>[7, 1536]</code>)</p>
+            </div>
+
+            <div class="qa-card">
+              <p class="qa-q">Q5: แกะวงจร PLE 4 บรรทัด: <code>per_layer_input_gate</code>, <code>gelu</code>, <code>gate * ple_all[:, l, :]</code>, <code>per_layer_projection</code> และ <code>norm</code></p>
+              <ul>
+                <li><strong><code>per_layer_input_gate(hidden)</code>:</strong> Linear Layer (<code>[1536, 256]</code>) อ่านบริบทจาก <code>hidden</code> แล้วย่อเป็นคะแนนวาล์ว 256 ช่อง</li>
+                <li><strong><code>gelu(...)</code>:</strong> วาล์วเปิด-ปิดแบบนุ่มนวล — เลขบวกปล่อยผ่าน (เปิดวาล์ว), เลขลบเยอะ ๆ บีบเป็น <code>0.0</code> (ปิดวาล์วทิ้ง)</li>
+                <li><strong><code>gate * ple_all[:, l, :]</code>:</strong> <code>[:, l, :]</code> คือ slicing เอาทุกคำ, ฟิกซ์ชั้น <code>l</code>, เอาครบ 256 ช่อง (ได้ <code>[7, 256]</code>) ส่วน <code>*</code> คือ <strong>Operator Overloading (<code>__mul__</code>)</strong> ของ PyTorch ที่คูณทีละช่องที่ตำแหน่ง <code>[i][j]</code> ตรงกัน (Element-wise; ถ้าคูณเมทริกซ์จะใช้ <code>@</code>)</li>
+                <li><strong><code>per_layer_projection(selected)</code>:</strong> Linear Layer (<code>[256, 1536]</code>) ขยายกลับเป็น 1,536 มิติให้บวกเข้าท่อหลักได้</li>
+                <li><strong><code>norm(...)</code> (RMSNorm):</strong> เหมือน Auto-Gain Control ปรับความแรงเวกเตอร์ให้นิ่งก่อนบวกเข้า <code>hidden</code> เพื่อไม่ให้ข้อมูล PLE กลบ <code>hidden</code> หรือบวมทะลุเพดานเมื่อวนครบ 35 Layers</li>
+              </ul>
+            </div>
+
+            <div class="qa-card">
+              <p class="qa-q">Q6: บรรทัดสุดท้าย <code>sample(lm_head(hidden[-1]))</code> ทำงานยังไง?</p>
+              <p>แกะจากข้างในออกมาข้างนอก: <strong><code>hidden[-1]</code></strong> หยิบเฉพาะแถวสุดท้าย (<code>[7, 1536] → [1536]</code>) เพราะมีแค่คำสุดท้ายที่มองย้อนอ่านครบทั้งประโยค → <strong><code>lm_head(...)</code></strong> คูณเทียบกับพจนานุกรมทั้ง <code>262,144</code> คำได้คะแนนดิบ <code>logits</code> → <strong><code>sample(...)</code></strong> ทำ Softcapping, Softmax, Top-K/Top-P แล้วสุ่มผู้ชนะคืนเป็น <code>next_id</code> (<code>int</code> 1 ตัว) เพื่อพิมพ์และวนลูปต่อ</p>
+            </div>
+          </div>
 
           <div class="callout takeaway">
             <p class="callout-title">Key Takeaway — บทที่ 2</p>
